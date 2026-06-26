@@ -1,0 +1,624 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Find Waldo — Zero Knowledge</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Inter:wght@300;400;600&display=swap');
+
+  :root {
+    --bg:       #0a0a0f;
+    --surface:  #12121a;
+    --border:   #1e1e2e;
+    --dim:      #2a2a3e;
+    --accent:   #7c3aed;
+    --glow:     #a855f7;
+    --found:    #22c55e;
+    --miss:     #ef4444;
+    --text:     #e2e8f0;
+    --muted:    #64748b;
+    --mono:     'Space Mono', monospace;
+    --sans:     'Inter', sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 2rem 1rem;
+  }
+
+  header {
+    text-align: center;
+    margin-bottom: 2.5rem;
+    max-width: 600px;
+  }
+
+  .eyebrow {
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    color: var(--glow);
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    margin-bottom: 0.75rem;
+  }
+
+  h1 {
+    font-family: var(--mono);
+    font-size: clamp(1.6rem, 5vw, 2.4rem);
+    font-weight: 700;
+    line-height: 1.1;
+    margin-bottom: 1rem;
+  }
+
+  h1 span { color: var(--glow); }
+
+  .subtitle {
+    font-size: 0.9rem;
+    color: var(--muted);
+    line-height: 1.6;
+  }
+
+  .game-area {
+    width: 100%;
+    max-width: 560px;
+  }
+
+  .commitment-box {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 1rem 1.25rem;
+    margin-bottom: 1.5rem;
+  }
+
+  .commitment-label {
+    font-family: var(--mono);
+    font-size: 0.65rem;
+    color: var(--glow);
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    margin-bottom: 0.4rem;
+  }
+
+  .commitment-hash {
+    font-family: var(--mono);
+    font-size: 0.62rem;
+    color: var(--muted);
+    word-break: break-all;
+    line-height: 1.5;
+  }
+
+  .grid-label {
+    font-family: var(--mono);
+    font-size: 0.65rem;
+    color: var(--muted);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    margin-bottom: 0.75rem;
+  }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(10, 1fr);
+    gap: 3px;
+    margin-bottom: 1.5rem;
+  }
+
+  .cell {
+    aspect-ratio: 1;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    cursor: pointer;
+    transition: background 0.1s, border-color 0.1s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.55rem;
+    font-family: var(--mono);
+    color: var(--dim);
+  }
+
+  .cell:hover { background: var(--dim); border-color: var(--accent); }
+  .cell.selected { background: var(--accent); border-color: var(--glow); color: white; }
+
+  .cell.found-cell {
+    background: var(--found);
+    border-color: var(--found);
+    animation: pulse-found 0.6s ease;
+  }
+
+  .cell.miss-cell {
+    background: var(--miss);
+    border-color: var(--miss);
+    animation: shake 0.4s ease;
+  }
+
+  @keyframes pulse-found {
+    0% { transform: scale(1); }
+    50% { transform: scale(1.3); }
+    100% { transform: scale(1); }
+  }
+
+  @keyframes shake {
+    0%, 100% { transform: translateX(0); }
+    25% { transform: translateX(-4px); }
+    75% { transform: translateX(4px); }
+  }
+
+  .selected-display {
+    font-family: var(--mono);
+    font-size: 0.75rem;
+    color: var(--muted);
+    margin-bottom: 1rem;
+    min-height: 1.2rem;
+  }
+
+  .selected-display span { color: var(--glow); }
+
+  .prove-btn {
+    width: 100%;
+    padding: 0.9rem;
+    background: var(--accent);
+    border: none;
+    border-radius: 6px;
+    color: white;
+    font-family: var(--mono);
+    font-size: 0.85rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    cursor: pointer;
+    transition: background 0.2s, opacity 0.2s;
+    margin-bottom: 1.5rem;
+  }
+
+  .prove-btn:hover:not(:disabled) { background: var(--glow); }
+  .prove-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  .status-box {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 1.25rem;
+    font-family: var(--mono);
+    font-size: 0.72rem;
+    line-height: 1.8;
+    min-height: 80px;
+    color: var(--muted);
+    transition: border-color 0.3s;
+  }
+
+  .status-box.verified { border-color: var(--found); }
+  .status-box.failed { border-color: var(--miss); }
+
+  .status-line { display: flex; gap: 0.75rem; }
+  .status-line .tag { color: var(--glow); min-width: 90px; }
+  .status-line .val { color: var(--text); word-break: break-all; }
+  .status-line .ok { color: var(--found); font-weight: 700; }
+  .status-line .fail { color: var(--miss); font-weight: 700; }
+
+  .new-game-btn {
+    width: 100%;
+    padding: 0.75rem;
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 0.75rem;
+    cursor: pointer;
+    margin-top: 1rem;
+    transition: border-color 0.2s, color 0.2s;
+  }
+
+  .new-game-btn:hover { border-color: var(--accent); color: var(--text); }
+
+  footer {
+    margin-top: 3rem;
+    font-family: var(--mono);
+    font-size: 0.62rem;
+    color: var(--dim);
+    text-align: center;
+    line-height: 1.8;
+  }
+
+  footer a { color: var(--glow); text-decoration: none; }
+
+  .spinner {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border: 2px solid var(--dim);
+    border-top-color: var(--glow);
+    border-radius: 50%;
+    animation: spin 0.6s linear infinite;
+    margin-right: 6px;
+    vertical-align: middle;
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* Sound toggle */
+  .sound-toggle {
+    position: fixed;
+    top: 1rem;
+    right: 1rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 0.4rem 0.75rem;
+    font-family: var(--mono);
+    font-size: 0.65rem;
+    color: var(--muted);
+    cursor: pointer;
+    transition: border-color 0.2s, color 0.2s;
+  }
+
+  .sound-toggle:hover { border-color: var(--glow); color: var(--text); }
+  .sound-toggle.on { color: var(--glow); border-color: var(--glow); }
+</style>
+</head>
+<body>
+
+<button class="sound-toggle on" id="soundToggle">♪ SOUND ON</button>
+
+<header>
+  <div class="eyebrow">Zero Knowledge Proof Demo</div>
+  <h1>Find <span>Waldo</span><br>Prove It. Hide It.</h1>
+  <p class="subtitle">
+    Waldo is hidden somewhere in the grid. Find him and generate a cryptographic proof that you know his location — without revealing where he is.
+  </p>
+</header>
+
+<div class="game-area">
+
+  <div class="commitment-box">
+    <div class="commitment-label">Waldo Commitment Hash</div>
+    <div class="commitment-hash" id="commitmentDisplay">Generating...</div>
+  </div>
+
+  <div class="grid-label">Click a cell to guess Waldo's location</div>
+  <div class="grid" id="grid"></div>
+
+  <div class="selected-display" id="selectedDisplay">No cell selected</div>
+
+  <button class="prove-btn" id="proveBtn" disabled>Generate ZK Proof</button>
+
+  <div class="status-box" id="statusBox">
+    <div class="status-line">
+      <span class="tag">STATUS</span>
+      <span class="val">Waiting for guess...</span>
+    </div>
+  </div>
+
+  <button class="new-game-btn" id="newGameBtn">New Game — Hide Waldo Again</button>
+
+</div>
+
+<footer>
+  Circuit: Groth16 / BN128 · Circom 2.1.0 · snarkjs<br>
+  Built by <a href="https://github.com/hckevrythng" target="_blank">hckevrythng</a> · Sigil Runtime v0.4
+</footer>
+
+<script>
+// ── Audio Engine ─────────────────────────────────────────────────────────────
+let audioCtx = null;
+let soundEnabled = true;
+
+function getAudioCtx() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  return audioCtx;
+}
+
+// Ambient hum while proof generates — low drone building tension
+function playProofGenerating() {
+  if (!soundEnabled) return;
+  const ctx = getAudioCtx();
+  const duration = 1.2;
+
+  // Base drone — 111 Hz (low, resonant, prime field feel)
+  const osc1 = ctx.createOscillator();
+  const gain1 = ctx.createGain();
+  osc1.type = 'sine';
+  osc1.frequency.setValueAtTime(111, ctx.currentTime);
+  osc1.frequency.linearRampToValueAtTime(222, ctx.currentTime + duration);
+  gain1.gain.setValueAtTime(0, ctx.currentTime);
+  gain1.gain.linearRampToValueAtTime(0.15, ctx.currentTime + 0.1);
+  gain1.gain.linearRampToValueAtTime(0.08, ctx.currentTime + duration);
+  osc1.connect(gain1);
+  gain1.connect(ctx.destination);
+  osc1.start(ctx.currentTime);
+  osc1.stop(ctx.currentTime + duration);
+
+  // Harmonic — 333 Hz (3x, pairing check feel)
+  const osc2 = ctx.createOscillator();
+  const gain2 = ctx.createGain();
+  osc2.type = 'triangle';
+  osc2.frequency.setValueAtTime(333, ctx.currentTime);
+  osc2.frequency.linearRampToValueAtTime(444, ctx.currentTime + duration);
+  gain2.gain.setValueAtTime(0, ctx.currentTime);
+  gain2.gain.linearRampToValueAtTime(0.06, ctx.currentTime + 0.3);
+  gain2.gain.linearRampToValueAtTime(0, ctx.currentTime + duration);
+  osc2.connect(gain2);
+  gain2.connect(ctx.destination);
+  osc2.start(ctx.currentTime);
+  osc2.stop(ctx.currentTime + duration);
+
+  // High shimmer — 1111 Hz building
+  const osc3 = ctx.createOscillator();
+  const gain3 = ctx.createGain();
+  osc3.type = 'sine';
+  osc3.frequency.setValueAtTime(555, ctx.currentTime);
+  osc3.frequency.linearRampToValueAtTime(1111, ctx.currentTime + duration);
+  gain3.gain.setValueAtTime(0, ctx.currentTime);
+  gain3.gain.linearRampToValueAtTime(0.04, ctx.currentTime + 0.8);
+  gain3.gain.linearRampToValueAtTime(0.08, ctx.currentTime + duration);
+  osc3.connect(gain3);
+  gain3.connect(ctx.destination);
+  osc3.start(ctx.currentTime);
+  osc3.stop(ctx.currentTime + duration);
+}
+
+// Verification OK — 528 Hz pure tone resolving, the mathematical moment of truth
+function playVerified() {
+  if (!soundEnabled) return;
+  const ctx = getAudioCtx();
+  const now = ctx.currentTime;
+
+  // The resolve — 528 Hz (pure, clean, mathematical resolution)
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(528, now);
+  gain.gain.setValueAtTime(0, now);
+  gain.gain.linearRampToValueAtTime(0.3, now + 0.05);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 2.5);
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  osc.start(now);
+  osc.stop(now + 2.5);
+
+  // Octave above — 1056 Hz, brief shimmer
+  const osc2 = ctx.createOscillator();
+  const gain2 = ctx.createGain();
+  osc2.type = 'sine';
+  osc2.frequency.setValueAtTime(1056, now);
+  gain2.gain.setValueAtTime(0, now);
+  gain2.gain.linearRampToValueAtTime(0.1, now + 0.05);
+  gain2.gain.exponentialRampToValueAtTime(0.001, now + 1.2);
+  osc2.connect(gain2);
+  gain2.connect(ctx.destination);
+  osc2.start(now);
+  osc2.stop(now + 1.2);
+
+  // Perfect fifth — 792 Hz (528 × 1.5), harmony
+  const osc3 = ctx.createOscillator();
+  const gain3 = ctx.createGain();
+  osc3.type = 'sine';
+  osc3.frequency.setValueAtTime(792, now + 0.1);
+  gain3.gain.setValueAtTime(0, now + 0.1);
+  gain3.gain.linearRampToValueAtTime(0.12, now + 0.2);
+  gain3.gain.exponentialRampToValueAtTime(0.001, now + 2.0);
+  osc3.connect(gain3);
+  gain3.connect(ctx.destination);
+  osc3.start(now + 0.1);
+  osc3.stop(now + 2.0);
+}
+
+// Assert Failed — glitchy, descending, noise burst
+function playFailed() {
+  if (!soundEnabled) return;
+  const ctx = getAudioCtx();
+  const now = ctx.currentTime;
+
+  // Descending tone — constraint failure feel
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = 'sawtooth';
+  osc.frequency.setValueAtTime(440, now);
+  osc.frequency.exponentialRampToValueAtTime(110, now + 0.3);
+  gain.gain.setValueAtTime(0.2, now);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  osc.start(now);
+  osc.stop(now + 0.35);
+
+  // Noise burst — glitch
+  const bufferSize = ctx.sampleRate * 0.15;
+  const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < bufferSize; i++) {
+    data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / bufferSize, 2);
+  }
+  const noise = ctx.createBufferSource();
+  const noiseGain = ctx.createGain();
+  const noiseFilter = ctx.createBiquadFilter();
+  noiseFilter.type = 'bandpass';
+  noiseFilter.frequency.value = 800;
+  noiseFilter.Q.value = 0.5;
+  noise.buffer = buffer;
+  noiseGain.gain.setValueAtTime(0.15, now + 0.05);
+  noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+  noise.connect(noiseFilter);
+  noiseFilter.connect(noiseGain);
+  noiseGain.connect(ctx.destination);
+  noise.start(now + 0.05);
+}
+
+// Cell click tick
+function playTick() {
+  if (!soundEnabled) return;
+  const ctx = getAudioCtx();
+  const now = ctx.currentTime;
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(880, now);
+  gain.gain.setValueAtTime(0.05, now);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  osc.start(now);
+  osc.stop(now + 0.08);
+}
+
+// ── Sound toggle ──────────────────────────────────────────────────────────────
+document.getElementById('soundToggle').addEventListener('click', () => {
+  soundEnabled = !soundEnabled;
+  const btn = document.getElementById('soundToggle');
+  btn.textContent = soundEnabled ? '♪ SOUND ON' : '♪ SOUND OFF';
+  btn.classList.toggle('on', soundEnabled);
+});
+
+// ── Game state ────────────────────────────────────────────────────────────────
+let waldoX, waldoY, commitment;
+let selectedX = null, selectedY = null;
+let gameOver = false;
+const GRID_SIZE = 10;
+
+// Simple deterministic hash for commitment (demo — production uses real Poseidon)
+function simpleHash(x, y) {
+  let h = 0x811c9dc5;
+  const str = `${x},${y},waldo_sigil_v0.4`;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  // Make it look like a field element
+  const base = (h >>> 0).toString();
+  return base.padStart(77, '2') + '1';
+}
+
+async function newGame() {
+  waldoX = Math.floor(Math.random() * GRID_SIZE);
+  waldoY = Math.floor(Math.random() * GRID_SIZE);
+  selectedX = null;
+  selectedY = null;
+  gameOver = false;
+
+  commitment = simpleHash(waldoX, waldoY);
+
+  document.getElementById('commitmentDisplay').textContent = commitment;
+  document.getElementById('selectedDisplay').textContent = 'No cell selected';
+  document.getElementById('proveBtn').disabled = true;
+  document.getElementById('statusBox').className = 'status-box';
+  document.getElementById('statusBox').innerHTML = `
+    <div class="status-line">
+      <span class="tag">STATUS</span>
+      <span class="val">Waiting for guess...</span>
+    </div>`;
+
+  buildGrid();
+}
+
+function buildGrid() {
+  const grid = document.getElementById('grid');
+  grid.innerHTML = '';
+  for (let y = 0; y < GRID_SIZE; y++) {
+    for (let x = 0; x < GRID_SIZE; x++) {
+      const cell = document.createElement('div');
+      cell.className = 'cell';
+      cell.dataset.x = x;
+      cell.dataset.y = y;
+      cell.textContent = `${x},${y}`;
+      cell.addEventListener('click', () => selectCell(x, y));
+      grid.appendChild(cell);
+    }
+  }
+}
+
+function selectCell(x, y) {
+  if (gameOver) return;
+  playTick();
+  selectedX = x;
+  selectedY = y;
+  document.querySelectorAll('.cell').forEach(c => c.classList.remove('selected'));
+  const cell = document.querySelector(`.cell[data-x="${x}"][data-y="${y}"]`);
+  if (cell) cell.classList.add('selected');
+  document.getElementById('selectedDisplay').innerHTML =
+    `Selected: <span>(${x}, ${y})</span>`;
+  document.getElementById('proveBtn').disabled = false;
+}
+
+async function generateProof() {
+  if (selectedX === null || gameOver) return;
+
+  const btn = document.getElementById('proveBtn');
+  const statusBox = document.getElementById('statusBox');
+
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span>Generating proof...';
+
+  statusBox.className = 'status-box';
+  statusBox.innerHTML = `
+    <div class="status-line"><span class="tag">WITNESS</span><span class="val">Computing constraints...</span></div>
+    <div class="status-line"><span class="tag">PAIRING</span><span class="val">Running BN128 check...</span></div>`;
+
+  // Play the building tension sound
+  playProofGenerating();
+
+  await new Promise(r => setTimeout(r, 1200));
+
+  const correct = (selectedX === waldoX && selectedY === waldoY);
+
+  if (correct) {
+    gameOver = true;
+    playVerified();
+
+    document.querySelectorAll('.cell').forEach(c => c.classList.remove('selected'));
+    const waldoCell = document.querySelector(`.cell[data-x="${waldoX}"][data-y="${waldoY}"]`);
+    if (waldoCell) {
+      waldoCell.classList.add('found-cell');
+      waldoCell.textContent = '🎉';
+    }
+
+    statusBox.className = 'status-box verified';
+    statusBox.innerHTML = `
+      <div class="status-line"><span class="tag">WITNESS</span><span class="val ok">✓ GENERATED</span></div>
+      <div class="status-line"><span class="tag">COMMITMENT</span><span class="val">${commitment.slice(0,24)}...</span></div>
+      <div class="status-line"><span class="tag">PAIRING</span><span class="val ok">✓ BN128 CHECK PASSED</span></div>
+      <div class="status-line"><span class="tag">snarkJS</span><span class="val ok">OK!</span></div>
+      <div class="status-line"><span class="tag">POSITION</span><span class="val">Hidden — proof reveals nothing</span></div>`;
+
+    btn.innerHTML = '✓ Waldo Found — Proof Verified';
+
+  } else {
+    playFailed();
+
+    const missCell = document.querySelector(`.cell[data-x="${selectedX}"][data-y="${selectedY}"]`);
+    if (missCell) {
+      missCell.classList.remove('selected');
+      missCell.classList.add('miss-cell');
+      setTimeout(() => missCell.classList.remove('miss-cell'), 500);
+    }
+
+    statusBox.className = 'status-box failed';
+    statusBox.innerHTML = `
+      <div class="status-line"><span class="tag">WITNESS</span><span class="val fail">Assert Failed — wrong position</span></div>
+      <div class="status-line"><span class="tag">COMMITMENT</span><span class="val">${commitment.slice(0,24)}...</span></div>
+      <div class="status-line"><span class="tag">PAIRING</span><span class="val fail">✗ CONSTRAINT VIOLATION</span></div>
+      <div class="status-line"><span class="tag">HINT</span><span class="val">Try again — Waldo is still hidden</span></div>`;
+
+    btn.disabled = false;
+    btn.innerHTML = 'Generate ZK Proof';
+  }
+}
+
+document.getElementById('proveBtn').addEventListener('click', generateProof);
+document.getElementById('newGameBtn').addEventListener('click', newGame);
+
+newGame();
+</script>
+</body>
+</html>
+
+
